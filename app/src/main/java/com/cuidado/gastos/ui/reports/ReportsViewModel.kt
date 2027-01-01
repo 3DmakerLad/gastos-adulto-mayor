@@ -44,6 +44,8 @@ data class ReporteData(
 data class ReportsUiState(
     val mes: YearMonth = YearMonth.now(),
     val reporte: ReporteData = ReporteData.vacio(YearMonth.now()),
+    /** Datos completos (con detalle de gastos) para el PDF detallado; no altera el reporte simple. */
+    val detalle: ReporteDetalladoData = ReporteDetalladoData.vacio(),
     val cargando: Boolean = true
 )
 
@@ -86,6 +88,12 @@ class ReportsViewModel @Inject constructor(
                 cantidadGastos = delMes.size,
                 porCategoria = porCategoria,
                 porPerfil = porPerfil
+            ),
+            detalle = DetalleReporteBuilder.construir(
+                gastos = delMes,
+                categorias = categorias.associate { it.id to it.name },
+                perfiles = perfiles.associate { it.id to it.name },
+                yearMonth = ym
             ),
             cargando = false
         )

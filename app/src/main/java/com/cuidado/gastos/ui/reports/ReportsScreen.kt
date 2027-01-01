@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +67,29 @@ fun ReportsScreen(
     val contexto = LocalContext.current
     val alcance = rememberCoroutineScope()
     var mensaje by remember { mutableStateOf<String?>(null) }
+    var detallePendiente by remember { mutableStateOf<ReporteDetalladoData?>(null) }
+
+    val lanzadorPdfDetallado = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val datos = detallePendiente
+        detallePendiente = null
+        if (uri != null && datos != null) {
+            alcance.launch {
+                val resultado = withContext(Dispatchers.IO) {
+                    try {
+                        val bytes = PdfReporteDetalladoGenerator.generateDetailedPdf(datos)
+                        contexto.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                            ?: error("No se pudo abrir el archivo")
+                        "PDF detallado guardado correctamente"
+                    } catch (e: Exception) {
+                        "No se pudo guardar el PDF detallado: ${e.message ?: "error desconocido"}"
+                    }
+                }
+                mensaje = resultado
+            }
+        }
+    }
 
     val lanzadorPdf = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf")
@@ -208,6 +232,24 @@ fun ReportsScreen(
                 Icon(Icons.Default.PictureAsPdf, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("Exportar reporte a PDF", fontWeight = FontWeight.Bold)
+            }
+
+            FilledTonalButton(
+                onClick = {
+                    mensaje = null
+                    val datos = DetalleReporteBuilder.conGeneradoEn(
+                        estado.detalle,
+                        System.currentTimeMillis()
+                    )
+                    detallePendiente = datos
+                    lanzadorPdfDetallado.launch(datos.nombreArchivo)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(Icons.Default.PictureAsPdf, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Exportar PDF detallado", fontWeight = FontWeight.Bold)
             }
 
             OutlinedButton(

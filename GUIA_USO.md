@@ -53,8 +53,11 @@ En **Ver todos los gastos**:
 1. En el inicio toca **Reportes**.
 2. Usa las flechas ◀ ▶ para ver otro mes, o toca **Ir al mes actual**.
 3. Verás el total del mes, el total por categoría y el total por padre/madre con barras de colores.
-4. Toca **Exportar reporte a PDF** y elige dónde guardarlo (por ejemplo Descargas).
-5. Toca **Compartir resumen** para enviar el resumen en texto por WhatsApp o correo.
+4. Toca **Exportar reporte a PDF** y elige dónde guardarlo (por ejemplo Descargas). Es un resumen con los totales del mes.
+5. Toca **Exportar PDF detallado** para un reporte completo: rango de fechas, resumen general, gráfico y desglose por categoría y por padre/madre con porcentajes, y la lista de todos los gastos (fecha, categoría, perfil, descripción, quién pagó y monto). El archivo se llama `reporte_gastos_AAAA-MM-DD_HHMM.pdf`.
+   - Los gastos sin perfil aparecen como **Sin asignar**.
+   - La columna **Quién pagó** dice **No registrado**, porque la app todavía no guarda ese dato.
+6. Toca **Compartir resumen** para enviar el resumen en texto por WhatsApp o correo.
 
 ## 7. Categorías y perfiles
 

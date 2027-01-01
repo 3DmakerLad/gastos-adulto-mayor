@@ -27,7 +27,7 @@ Mockups del diseño de cada pantalla (son ilustraciones de referencia del diseñ
 - **Registrar gasto**: foto del bauché (cámara o galería), monto en USD, fecha, categoría, padre/madre (Papá, Mamá, Ambos o el que crees), descripción opcional.
 - **Detalle del gasto**: foto grande, monto, fecha, categoría, perfil y descripción; botones **Editar** y **Eliminar** con confirmación.
 - **Lista de gastos**: búsqueda por descripción y filtros por fecha (hoy / esta semana / este mes / todo), categoría y padre/madre; muestra el total filtrado.
-- **Reportes**: total del mes seleccionado, total por categoría y por padre/madre con barras, selector de mes, **exportar PDF** y compartir resumen en texto.
+- **Reportes**: total del mes seleccionado, total por categoría y por padre/madre con barras, selector de mes, **exportar reporte a PDF** (resumen simple), **exportar PDF detallado** (con desgloses, porcentajes, gráfico y lista completa de gastos) y compartir resumen en texto.
 - **Configuración y respaldo**: categorías y perfiles editables (crear, editar, eliminar), exportar/importar respaldo `.zip`, compartir respaldo, borrar todos los datos con doble confirmación y "Acerca de".
 
 ## Stack
@@ -39,7 +39,7 @@ Mockups del diseño de cada pantalla (son ilustraciones de referencia del diseñ
 - Room 2.6.1 (SQLite)
 - ActivityResultContracts.TakePicture + FileProvider (cámara) y PickVisualMedia (galería)
 - ExifInterface 1.3.7 (rotación de fotos)
-- `android.graphics.pdf.PdfDocument` nativo para el PDF (sin librerías externas)
+- `android.graphics.pdf.PdfDocument` nativo para el PDF simple y el PDF detallado (sin librerías externas)
 - minSdk 26 (Android 8.0) · targetSdk 34 · compileSdk 35
 
 ## Estructura del proyecto
@@ -57,7 +57,7 @@ app/src/main/java/com/cuidado/gastos/
 │   ├── navigation/   # Rutas y NavHost
 │   ├── home/         # Dashboard
 │   ├── expense/      # Registrar/editar, detalle, lista
-│   ├── reports/      # Reportes + PdfReportGenerator
+│   ├── reports/      # Reportes + PDF simple (PdfReportGenerator) y PDF detallado
 │   ├── settings/     # Categorías, perfiles, respaldo, borrar datos
 │   └── components/   # Filas, selector desplegable, diálogos, foto
 └── util/             # Fechas, moneda, filtros/totales, fotos, compresión
@@ -102,6 +102,36 @@ receipts/               # todas las fotos de bauchers y sus miniaturas
 3. Pide confirmación (reemplaza los datos actuales) y guarda automáticamente una copia de la base actual en `filesDir/backups/gastos_backup_<timestamp>.db`.
 4. Restaura la base y las fotos; las pantallas se actualizan solas.
 
+## Reportes en PDF
+
+En **Reportes** hay dos botones de exportación (ambos usan el selector de archivos de Android para elegir dónde guardar):
+
+### Exportar reporte a PDF (resumen simple, se conserva igual)
+
+- Genera `reporte_gastos_AAAA-MM.pdf` (por ejemplo `reporte_gastos_2026-12.pdf`) con el total del mes y los desgloses por categoría y por padre/madre.
+- Lo genera `PdfReportGenerator.generar(reporte)` con `android.graphics.pdf.PdfDocument`. No se modificó.
+
+### Exportar PDF detallado (nuevo en v1.1.0)
+
+- Nombre de archivo con fecha y hora: `reporte_gastos_YYYY-MM-DD_HHMM.pdf` (por ejemplo `reporte_gastos_2026-12-31_0945.pdf`).
+- Lo genera `PdfReporteDetalladoGenerator.generateDetailedPdf(datos)` a partir de un `ReporteDetalladoData` ya calculado (no consulta Room directamente).
+- Contenido (A4, con saltos de página automáticos):
+  1. **Encabezado**: título, rango de fechas ("Del 01/12/2026 al 31/12/2026"), fecha y hora de generación y filtros aplicados.
+  2. **Resumen general**: total del período, cantidad de gastos, promedio por gasto y categoría con mayor gasto.
+  3. **Gráfico de barras** horizontal por categoría, con monto y porcentaje.
+  4. **Desglose por categoría**: total y porcentaje por categoría, con fila de total.
+  5. **Desglose por padre / madre**: total y porcentaje por perfil, con fila de total. Los gastos sin perfil se muestran como **"Sin asignar"**.
+  6. **Detalle de gastos**: fecha, categoría, padre/madre, descripción (hasta 2 líneas), quién pagó y monto, ordenados por fecha descendente. Como la app no guarda quién pagó, esa columna muestra **"No registrado"** (no se cambió la base de datos).
+  7. **Pie de página** en todas las páginas: "Generado el ..." y "Página X de Y".
+- Si una tabla no cabe en la página, continúa en la siguiente con el encabezado de columnas repetido y el título "(continuación)".
+- Si el mes no tiene gastos, el PDF muestra "No hay gastos registrados en este período.".
+- Cómo está organizado el código:
+  - `ui/reports/ReporteDetallado.kt`: modelo (`ReporteDetalladoData`, `TotalPorcentaje`, `ItemDetalleGasto`, `FiltrosReporte`) y `DetalleReporteBuilder` (totales, porcentajes, período, filtros, orden y nombre de archivo). Kotlin puro, testeable en JVM.
+  - `ui/reports/DetalleReportePaginador.kt`: `FormatoReporte`, bloques del PDF y `DetalleReportePaginador`, que arma el plan de páginas (qué bloque va en cada página) sin depender de Android.
+  - `ui/reports/PdfReporteDetalladoGenerator.kt`: dibuja el plan con `Canvas`/`Paint` sobre `PdfDocument`.
+  - `ui/reports/ReportsViewModel.kt`: añade `detalle` a `ReportsUiState` en el mismo `combine` existente; no hay consultas ni DAOs nuevos.
+- No se añadieron dependencias ni se cambió el esquema de Room (sigue en versión 1).
+
 ## Compilar localmente
 
 Requisitos: JDK 17 y Android SDK (compileSdk 35). Crea `local.properties` con `sdk.dir=...` o define `ANDROID_HOME`.
@@ -138,10 +168,14 @@ El workflow `.github/workflows/build.yml` se ejecuta en cada push a `main` (y en
 
 - `ExpenseFiltersTest`: totales generales, por categoría y por perfil; filtros por fecha (día/semana/mes/todo), categoría, perfil, "sin asignar" y texto; rangos de fechas; conversión DatePicker; formato/parseo de moneda.
 - `BackupTest`: generación y lectura de `manifest.json`, validación de versión, creación/validación/extracción del `.zip`, detección de manifiesto inválido, fotos que no coinciden, ausencia de base o manifest y rutas inseguras.
+- `ReporteDetalladoTest`: totales por categoría, totales por padre/madre (incluido "Sin asignar"), porcentajes (redondeo, 100 %, total 0), nombre de archivo `reporte_gastos_YYYY-MM-DD_HHMM.pdf`, período y fecha de generación, filtros aplicados, orden y campos del detalle ("No registrado" en quién pagó), secciones del plan de páginas, paginación extensa con cabecera repetida y límites de página, gráfico repartido en varias páginas, reporte sin gastos y textos largos recortados.
+
+Total: **31 tests unitarios** (18 anteriores + 13 nuevos).
 
 ## Documentación e imágenes
 
 - [`GUIA_USO.md`](GUIA_USO.md): guía rápida en lenguaje sencillo para el cuidador.
+- [`CHANGELOG.md`](CHANGELOG.md): historial de versiones (v1.1.0: mejora de exportación PDF).
 - [`SECURITY_PRIVACY.md`](SECURITY_PRIVACY.md): privacidad y seguridad de los datos.
 - [`docs/imagenes/`](docs/imagenes): portada e imágenes de referencia de las 5 pantallas principales.
 - [`docs/referencia/generar_mockups.py`](docs/referencia/generar_mockups.py): script Python (Pillow) que genera esas imágenes.
